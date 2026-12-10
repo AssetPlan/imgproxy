@@ -22,6 +22,8 @@ class UrlBuilder
 
     protected $gravityType;
 
+    protected ?string $format = null;
+
     public function __construct(
         protected string $imgproxyUrl,
         protected string $imgproxyKey,
@@ -69,6 +71,19 @@ class UrlBuilder
         return $this;
     }
 
+    /**
+     * Output format imgproxy should convert the image to (e.g. "webp").
+     * When not set, the source image extension is used.
+     */
+    public function format(string $extension)
+    {
+        $extension = ltrim(trim($extension), '.');
+
+        $this->format = $extension === '' ? null : $extension;
+
+        return $this;
+    }
+
     public function getUrl(): string
     {
 
@@ -92,7 +107,7 @@ class UrlBuilder
         $signature = 'insecure';
         $options = $this->buildPathOptions();
         if ($this->plain) {
-            return $this->buildUrlFromParts($signature, $this->buildPath($options, 'plain/' . $this->originalUrl));
+            return $this->buildUrlFromParts($signature, $this->buildPath($options, $this->plainUrl()));
         }
 
         return $this->buildUrlFromParts($signature, $this->buildPath($options, $this->encodedUrl()));
@@ -102,7 +117,7 @@ class UrlBuilder
     {
         $options = $this->buildPathOptions();
         if ($this->plain) {
-            $path = $this->buildPath($options, 'plain/' . $this->originalUrl);
+            $path = $this->buildPath($options, $this->plainUrl());
         } else {
             $path = $this->buildPath($options, $this->encodedUrl());
         }
@@ -126,19 +141,43 @@ class UrlBuilder
         return $path;
     }
 
-    protected function encodedUrl()
+    protected function plainUrl(): string
     {
-        $info = pathinfo($this->originalUrl);
+        $plainUrl = 'plain/' . $this->originalUrl;
 
-        $extension = $info['extension'];
-
-        if ($extension === 'jfif') {
-            $extension = 'jpg';
+        if ($this->format === null) {
+            return $plainUrl;
         }
 
+        return $plainUrl . '@' . $this->format;
+    }
+
+    protected function encodedUrl()
+    {
         $encodedUrl = rtrim(strtr(base64_encode($this->originalUrl), '+/', '-_'), '=');
 
+        $extension = $this->format ?? $this->sourceExtension();
+
+        if ($extension === null) {
+            return $encodedUrl;
+        }
+
         return $encodedUrl . '.' . $extension;
+    }
+
+    protected function sourceExtension(): ?string
+    {
+        $extension = pathinfo($this->originalUrl, PATHINFO_EXTENSION);
+
+        if ($extension === '') {
+            return null;
+        }
+
+        if ($extension === 'jfif') {
+            return 'jpg';
+        }
+
+        return $extension;
     }
 
     protected function sign(string $path): string
